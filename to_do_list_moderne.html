@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>To-Do List — Gestionnaire de Tâches</title>
+    <!-- Police Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e32',
+                            950: '#0b1120',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Animations fluides pour les tâches et notifications */
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px) scale(0.98);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @keyframes fadeOut {
+            from {
+                opacity: 1;
+                transform: scale(1);
+            }
+            to {
+                opacity: 0;
+                transform: translateX(20px) scale(0.96);
+            }
+        }
+
+        @keyframes toastIn {
+            from {
+                opacity: 0;
+                transform: translateY(16px) scale(0.95);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        .animate-slide-in {
+            animation: slideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .animate-fade-out {
+            animation: fadeOut 0.22s ease-in forwards;
+        }
+
+        .animate-toast-in {
+            animation: toastIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Barre de défilement discrète */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.3);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.5);
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-300 relative overflow-x-hidden selection:bg-indigo-500 selection:text-white">
+
+    <!-- Halo lumineux d'arrière-plan (style glassmorphism) -->
+    <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+        <div class="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-indigo-500/20 dark:bg-indigo-600/20 blur-3xl"></div>
+        <div class="absolute top-1/3 -right-32 w-96 h-96 rounded-full bg-violet-500/15 dark:bg-violet-600/15 blur-3xl"></div>
+        <div class="absolute -bottom-32 left-1/3 w-80 h-80 rounded-full bg-cyan-500/15 dark:bg-cyan-600/10 blur-3xl"></div>
+    </div>
+
+    <!-- Conteneur principal -->
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+
+        <!-- En-tête : Titre + Actions (Import/Export JSON & Thème) -->
+        <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/30 text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-bold tracking-tight bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400 bg-clip-text text-transparent">
+                        To-Do List
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                        Organisez vos tâches avec élégance
+                    </p>
+                </div>
+            </div>
+
+            <!-- Boutons discrets : Import / Export JSON + Bascule Thème -->
+            <div class="flex items-center gap-2">
+                <!-- Input caché pour importer un fichier JSON -->
+                <input type="file" id="input-import-json" accept=".json,application/json" class="hidden">
+
+                <button id="btn-importer" title="Importer un fichier taches.json"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 dark:hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                    </svg>
+                    <span class="hidden sm:inline">Importer</span>
+                </button>
+
+                <button id="btn-exporter" title="Exporter au format taches.json"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 dark:hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span class="hidden sm:inline">Exporter</span>
+                </button>
+
+                <button id="btn-theme" title="Changer de thème" aria-label="Basculer le thème clair/sombre"
+                    class="p-2.5 rounded-xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-amber-400 hover:border-indigo-400 dark:hover:border-indigo-500 transition-all shadow-sm">
+                    <!-- Icône Soleil (affichée en mode sombre) -->
+                    <svg id="icon-soleil" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                    </svg>
+                    <!-- Icône Lune (affichée en mode clair) -->
+                    <svg id="icon-lune" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 block dark:hidden text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Carte Statistiques & Barre de progression -->
+        <section class="mb-6 p-5 rounded-2xl bg-white/75 dark:bg-slate-900/65 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xl shadow-slate-200/40 dark:shadow-black/20">
+            <div class="grid grid-cols-3 gap-3 mb-4">
+                <div class="p-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/40 text-center">
+                    <span class="block text-xs font-medium text-slate-500 dark:text-slate-400">Total</span>
+                    <span id="stat-total" class="text-xl sm:text-2xl font-bold text-slate-800 dark:text-white">0</span>
+                </div>
+                <div class="p-3 rounded-xl bg-amber-500/10 dark:bg-amber-500/10 border border-amber-500/20 text-center">
+                    <span class="block text-xs font-medium text-amber-600 dark:text-amber-400">À faire</span>
+                    <span id="stat-a-faire" class="text-xl sm:text-2xl font-bold text-amber-600 dark:text-amber-400">0</span>
+                </div>
+                <div class="p-3 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/10 border border-emerald-500/20 text-center">
+                    <span class="block text-xs font-medium text-emerald-600 dark:text-emerald-400">Terminées</span>
+                    <span id="stat-terminees" class="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400">0</span>
+                </div>
+            </div>
+
+            <!-- Barre de progression visuelle -->
+            <div class="flex items-center justify-between text-xs font-medium mb-1.5">
+                <span class="text-slate-500 dark:text-slate-400">Progression globale</span>
+                <span id="stat-pourcentage" class="text-indigo-600 dark:text-indigo-400 font-semibold">0 %</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div id="barre-progression" class="h-full w-0 rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400 transition-all duration-500 ease-out"></div>
+            </div>
+        </section>
+
+        <!-- Formulaire d'ajout de tâche -->
+        <section class="mb-6">
+            <form id="form-ajout" class="flex flex-col sm:flex-row gap-2.5" novalidate>
+                <div class="relative flex-1">
+                    <input
+                        type="text"
+                        id="input-nouvelle-tache"
+                        placeholder="Ajouter une nouvelle tâche..."
+                        autocomplete="off"
+                        class="w-full px-4 py-3.5 rounded-2xl bg-white/80 dark:bg-slate-900/70 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500 transition-all shadow-sm"
+                    >
+                </div>
+                <button
+                    type="submit"
+                    class="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98] text-white font-semibold shadow-lg shadow-indigo-500/25 transition-all cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                    <span>Ajouter</span>
+                </button>
+            </form>
+        </section>
+
+        <!-- Barre de filtres et de recherche -->
+        <section class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-5">
+            <!-- Onglets de filtre -->
+            <div class="inline-flex p-1 rounded-xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-sm" role="tablist">
+                <button type="button" data-filtre="toutes" class="btn-filtre flex-1 sm:flex-none px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all">
+                    Toutes
+                </button>
+                <button type="button" data-filtre="a_faire" class="btn-filtre flex-1 sm:flex-none px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all">
+                    À faire
+                </button>
+                <button type="button" data-filtre="terminees" class="btn-filtre flex-1 sm:flex-none px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all">
+                    Terminées
+                </button>
+            </div>
+
+            <!-- Barre de recherche instantanée -->
+            <div class="relative flex-1 sm:max-w-xs">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input
+                    type="text"
+                    id="input-recherche"
+                    placeholder="Rechercher par titre ou #id..."
+                    class="w-full pl-9 pr-8 py-2 text-sm rounded-xl bg-white/70 dark:bg-slate-900/60 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all shadow-sm"
+                >
+                <button id="btn-effacer-recherche" type="button" title="Effacer la recherche"
+                    class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+        </section>
+
+        <!-- Liste des tâches -->
+        <main>
+            <ul id="liste-taches" class="space-y-2.5">
+                <!-- Les tâches seront injectées ici dynamiquement -->
+            </ul>
+
+            <!-- État vide -->
+            <div id="etat-vide" class="hidden py-14 px-6 text-center rounded-2xl bg-white/50 dark:bg-slate-900/40 backdrop-blur-md border border-dashed border-slate-300 dark:border-slate-800">
+                <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-indigo-500/10 flex items-center justify-center text-indigo-500 dark:text-indigo-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                </div>
+                <h3 id="etat-vide-titre" class="text-base font-semibold text-slate-700 dark:text-slate-200">Aucune tâche enregistrée</h3>
+                <p id="etat-vide-sous-titre" class="text-sm text-slate-500 dark:text-slate-400 mt-1">Ajoutez votre première tâche ci-dessus pour commencer.</p>
+            </div>
+        </main>
+
+        <!-- Pied de page discret -->
+        <footer class="mt-10 text-center text-xs text-slate-400 dark:text-slate-500">
+            Sauvegarde automatique locale • Format JSON compatible <code class="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400">taches.json</code>
+        </footer>
+    </div>
+
+    <!-- Conteneur des notifications Toast -->
+    <div id="conteneur-toasts" class="fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-5 z-50 flex flex-col gap-2 w-[calc(100%-2rem)] sm:w-auto max-w-sm pointer-events-none"></div>
+
+    <script>
+        /**
+         * Application To-Do List — Modèle de données 100 % compatible avec todo_list.py
+         * Structure d'une tâche : { id: number, titre: string, terminee: boolean }
+         */
+
+        const CLE_STOCKAGE = 'todo_list_taches_v1';
+        const CLE_THEME = 'todo_list_theme';
+
+        // État global de l'application
+        let taches = [];
+        let filtreActif = 'toutes'; // 'toutes' | 'a_faire' | 'terminees'
+        let recherche = '';
+        let idEnEdition = null;
+
+        // Références DOM
+        const formAjout = document.getElementById('form-ajout');
+        const inputNouvelleTache = document.getElementById('input-nouvelle-tache');
+        const listeTachesEl = document.getElementById('liste-taches');
+        const etatVideEl = document.getElementById('etat-vide');
+        const etatVideTitre = document.getElementById('etat-vide-titre');
+        const etatVideSousTitre = document.getElementById('etat-vide-sous-titre');
+
+        const statTotal = document.getElementById('stat-total');
+        const statAFaire = document.getElementById('stat-a-faire');
+        const statTerminees = document.getElementById('stat-terminees');
+        const statPourcentage = document.getElementById('stat-pourcentage');
+        const barreProgression = document.getElementById('barre-progression');
+
+        const boutonsFiltre = document.querySelectorAll('.btn-filtre');
+        const inputRecherche = document.getElementById('input-recherche');
+        const btnEffacerRecherche = document.getElementById('btn-effacer-recherche');
+
+        const btnTheme = document.getElementById('btn-theme');
+        const btnImporter = document.getElementById('btn-importer');
+        const btnExporter = document.getElementById('btn-exporter');
+        const inputImportJson = document.getElementById('input-import-json');
+        const conteneurToasts = document.getElementById('conteneur-toasts');
+
+        // ==========================================
+        // 1. GESTION DES DONNÉES (localStorage)
+        // ==========================================
+
+        /** Charge les tâches depuis localStorage */
+        function chargerTaches() {
+            try {
+                const donneesBrutes = localStorage.getItem(CLE_STOCKAGE);
+                if (!donneesBrutes) return [];
+                const parsed = JSON.parse(donneesBrutes);
+                if (!Array.isArray(parsed)) return [];
+                // Validation et normalisation selon le schéma Python
+                return parsed
+                    .filter(t => t && typeof t.id === 'number' && typeof t.titre === 'string')
+                    .map(t => ({
+                        id: Math.floor(t.id),
+                        titre: t.titre.trim(),
+                        terminee: Boolean(t.terminee)
+                    }));
+            } catch (erreur) {
+                afficherToast('Impossible de lire les données locales. Liste vide utilisée.', 'erreur');
+                return [];
+            }
+        }
+
+        /** Sauvegarde les tâches dans localStorage */
+        function sauvegarderTaches() {
+            try {
+                localStorage.setItem(CLE_STOCKAGE, JSON.stringify(taches));
+            } catch (erreur) {
+                afficherToast('Erreur lors de la sauvegarde locale.', 'erreur');
+            }
+        }
+
+        /** Calcule le prochain ID auto-incrémenté (identique à max(..., default=0) + 1 en Python) */
+        function genererNouvelId() {
+            if (taches.length === 0) return 1;
+            return Math.max(...taches.map(t => t.id)) + 1;
+        }
+
+        // ==========================================
+        // 2. OPÉRATIONS CRUD SUR LES TÂCHES
+        // ==========================================
+
+        /** Ajoute une nouvelle tâche */
+        function ajouterTache(titreBrut) {
+            const titre = titreBrut.trim();
+            if (!titre) {
+                afficherToast('Erreur : le titre ne peut pas être vide.', 'erreur');
+                inputNouvelleTache.focus();
+                return false;
+            }
+
+            const nouvelleTache = {
+                id: genererNouvelId(),
+                titre: titre,
+                terminee: false
+            };
+
+            taches.push(nouvelleTache);
+            sauvegarderTaches();
+            afficherInterface();
+            afficherToast(`Tâche #${nouvelleTache.id} ajoutée avec succès.`, 'succes');
+            return true;
+        }
+
+        /** Bascule l'état terminée / à faire d'une tâche */
+        function basculerStatutTache(id) {
+            const tache = taches.find(t => t.id === id);
+            if (!tache) return;
+
+            tache.terminee = !tache.terminee;
+            sauvegarderTaches();
+            afficherInterface();
+
+            if (tache.terminee) {
+                afficherToast(`Tâche #${tache.id} marquée comme terminée.`, 'succes');
+            } else {
+                afficherToast(`Tâche #${tache.id} repassée en « À faire ».`, 'info');
+            }
+        }
+
+        /** Valide la modification du titre d'une tâche */
+        function sauvegarderModification(id, nouveauTitreBrut) {
+            const nouveauTitre = nouveauTitreBrut.trim();
+            if (!nouveauTitre) {
+                afficherToast('Erreur : le titre ne peut pas être vide.', 'erreur');
+                return;
+            }
+
+            const tache = taches.find(t => t.id === id);
+            if (!tache) return;
+
+            if (tache.titre !== nouveauTitre) {
+                tache.titre = nouveauTitre;
+                sauvegarderTaches();
+                afficherToast(`Tâche #${tache.id} modifiée avec succès.`, 'succes');
+            }
+
+            idEnEdition = null;
+            afficherInterface();
+        }
+
+        /** Supprime une tâche avec micro-animation */
+        function supprimerTache(id) {
+            const elementLi = document.querySelector(`li[data-id="${id}"]`);
+            const effectuerSuppression = () => {
+                taches = taches.filter(t => t.id !== id);
+                if (idEnEdition === id) idEnEdition = null;
+                sauvegarderTaches();
+                afficherInterface();
+                afficherToast(`Tâche #${id} supprimée.`, 'info');
+            };
+
+            if (elementLi) {
+                elementLi.classList.add('animate-fade-out');
+                setTimeout(effectuerSuppression, 200);
+            } else {
+                effectuerSuppression();
+            }
+        }
+
+        // ==========================================
+        // 3. IMPORT / EXPORT JSON (taches.json)
+        // ==========================================
+
+        /** Exporte les tâches dans un fichier taches.json compatible Python */
+        function exporterJson() {
+            try {
+                const contenu = JSON.stringify(taches, null, 4);
+                const blob = new Blob([contenu], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const lien = document.createElement('a');
+                lien.href = url;
+                lien.download = 'taches.json';
+                document.body.appendChild(lien);
+                lien.click();
+                document.body.removeChild(lien);
+                URL.revokeObjectURL(url);
+                afficherToast('Fichier taches.json exporté avec succès.', 'succes');
+            } catch (erreur) {
+                afficherToast('Erreur lors de l\'exportation JSON.', 'erreur');
+            }
+        }
+
+        /** Importe un fichier taches.json */
+        function importerJson(fichier) {
+            if (!fichier) return;
+            const lecteur = new FileReader();
+            lecteur.onload = (e) => {
+                try {
+                    const donnees = JSON.parse(e.target.result);
+                    if (!Array.isArray(donnees)) {
+                        throw new Error('Le fichier JSON doit contenir une liste de tâches.');
+                    }
+
+                    const tachesValides = donnees
+                        .filter(item => item && typeof item.titre === 'string' && item.titre.trim() !== '')
+                        .map((item, index) => ({
+                            id: typeof item.id === 'number' && Number.isInteger(item.id) ? item.id : index + 1,
+                            titre: item.titre.trim(),
+                            terminee: Boolean(item.terminee)
+                        }));
+
+                    taches = tachesValides;
+                    idEnEdition = null;
+                    sauvegarderTaches();
+                    afficherInterface();
+                    afficherToast(`${taches.length} tâche(s) importée(s) depuis ${fichier.name}.`, 'succes');
+                } catch (erreur) {
+                    afficherToast('Fichier JSON invalide ou incompatible.', 'erreur');
+                }
+            };
+            lecteur.onerror = () => {
+                afficherToast('Impossible de lire le fichier sélectionné.', 'erreur');
+            };
+            lecteur.readAsText(fichier, 'utf-8');
+        }
+
+        // ==========================================
+        // 4. RENDU DE L'INTERFACE
+        // ==========================================
+
+        /** Met à jour les compteurs et la barre de progression */
+        function mettreAJourStatistiques() {
+            const total = taches.length;
+            const terminees = taches.filter(t => t.terminee).length;
+            const aFaire = total - terminees;
+            const pourcentage = total === 0 ? 0 : Math.round((terminees / total) * 100);
+
+            statTotal.textContent = total;
+            statAFaire.textContent = aFaire;
+            statTerminees.textContent = terminees;
+            statPourcentage.textContent = `${pourcentage} %`;
+            barreProgression.style.width = `${pourcentage}%`;
+        }
+
+        /** Met à jour le style des onglets de filtre */
+        function mettreAJourOngletsFiltre() {
+            boutonsFiltre.forEach(btn => {
+                const estActif = btn.dataset.filtre === filtreActif;
+                if (estActif) {
+                    btn.className = 'btn-filtre flex-1 sm:flex-none px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all bg-indigo-600 text-white shadow-sm';
+                } else {
+                    btn.className = 'btn-filtre flex-1 sm:flex-none px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70';
+                }
+            });
+        }
+
+        /** Échappe les caractères HTML pour éviter toute injection XSS */
+        function echapperHtml(texte) {
+            const div = document.createElement('div');
+            div.textContent = texte;
+            return div.innerHTML;
+        }
+
+        /** Affiche la liste filtrée des tâches */
+        function afficherInterface() {
+            mettreAJourStatistiques();
+            mettreAJourOngletsFiltre();
+
+            const terme = recherche.trim().toLowerCase();
+            const tachesFiltrees = taches.filter(tache => {
+                // Filtre par statut
+                if (filtreActif === 'a_faire' && tache.terminee) return false;
+                if (filtreActif === 'terminees' && !tache.terminee) return false;
+                // Filtre par recherche (titre ou #id)
+                if (terme) {
+                    const correspondTitre = tache.titre.toLowerCase().includes(terme);
+                    const correspondId = `#${tache.id}`.includes(terme) || String(tache.id) === terme;
+                    return correspondTitre || correspondId;
+                }
+                return true;
+            });
+
+            listeTachesEl.innerHTML = '';
+
+            if (tachesFiltrees.length === 0) {
+                etatVideEl.classList.remove('hidden');
+                if (taches.length === 0) {
+                    etatVideTitre.textContent = 'Aucune tâche enregistrée';
+                    etatVideSousTitre.textContent = 'Ajoutez votre première tâche ci-dessus pour commencer.';
+                } else {
+                    etatVideTitre.textContent = 'Aucun résultat';
+                    etatVideSousTitre.textContent = 'Aucune tâche ne correspond à votre filtre ou recherche.';
+                }
+                return;
+            }
+
+            etatVideEl.classList.add('hidden');
+
+            tachesFiltrees.forEach(tache => {
+                const li = document.createElement('li');
+                li.dataset.id = tache.id;
+                li.className = `animate-slide-in group flex items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-white/80 dark:bg-slate-900/65 backdrop-blur-xl border transition-all duration-200 shadow-sm hover:shadow-md ${
+                    tache.terminee
+                        ? 'border-emerald-500/25 dark:border-emerald-500/20 bg-emerald-50/30 dark:bg-emerald-950/15'
+                        : 'border-slate-200/80 dark:border-slate-800/80 hover:border-indigo-300 dark:hover:border-indigo-500/40'
+                }`;
+
+                const enEdition = idEnEdition === tache.id;
+
+                if (enEdition) {
+                    // Mode édition inline
+                    li.innerHTML = `
+                        <div class="flex items-center gap-2.5 flex-1 min-w-0">
+                            <span class="shrink-0 font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">#${tache.id}</span>
+                            <input
+                                type="text"
+                                id="input-edition-${tache.id}"
+                                value="${echapperHtml(tache.titre)}"
+                                class="w-full px-3 py-1.5 text-sm rounded-xl bg-white dark:bg-slate-800 border border-indigo-400 dark:border-indigo-500 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                            >
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" data-action="valider-edition" title="Enregistrer"
+                                class="p-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white transition-colors cursor-pointer">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                                </svg>
+                            </button>
+                            <button type="button" data-action="annuler-edition" title="Annuler"
+                                class="p-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                    `;
+
+                    listeTachesEl.appendChild(li);
+
+                    // Focus automatique et raccourcis clavier (Entrée / Échap)
+                    const inputEdit = document.getElementById(`input-edition-${tache.id}`);
+                    inputEdit.focus();
+                    inputEdit.setSelectionRange(inputEdit.value.length, inputEdit.value.length);
+                    inputEdit.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            sauvegarderModification(tache.id, inputEdit.value);
+                        } else if (e.key === 'Escape') {
+                            idEnEdition = null;
+                            afficherInterface();
+                        }
+                    });
+                } else {
+                    // Mode affichage normal
+                    const badgeStatut = tache.terminee
+                        ? '<span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">Terminée</span>'
+                        : '<span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400">À faire</span>';
+
+                    li.innerHTML = `
+                        <div class="flex items-center gap-3 flex-1 min-w-0">
+                            <!-- Case à cocher personnalisée -->
+                            <button type="button" data-action="basculer" title="${tache.terminee ? 'Repasser en À faire' : 'Marquer comme terminée'}"
+                                class="shrink-0 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all cursor-pointer ${
+                                    tache.terminee
+                                        ? 'bg-emerald-500 border-emerald-500 text-white shadow-sm shadow-emerald-500/30'
+                                        : 'border-slate-300 dark:border-slate-600 hover:border-indigo-500 dark:hover:border-indigo-400'
+                                }">
+                                ${tache.terminee ? `
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                                    </svg>
+                                ` : ''}
+                            </button>
+
+                            <!-- Identifiant, Titre et Statut -->
+                            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 flex-1 min-w-0">
+                                <span class="shrink-0 font-mono text-xs font-semibold px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">#${tache.id}</span>
+                                <span class="text-sm sm:text-base font-medium break-words transition-all ${
+                                    tache.terminee
+                                        ? 'line-through text-slate-400 dark:text-slate-500'
+                                        : 'text-slate-800 dark:text-slate-100'
+                                }">${echapperHtml(tache.titre)}</span>
+                                ${badgeStatut}
+                            </div>
+                        </div>
+
+                        <!-- Actions : Modifier & Supprimer -->
+                        <div class="flex items-center gap-1 shrink-0 opacity-100 sm:opacity-75 sm:group-hover:opacity-100 transition-opacity">
+                            <button type="button" data-action="editer" title="Modifier le titre"
+                                class="p-2 rounded-xl text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors cursor-pointer">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                </svg>
+                            </button>
+                            <button type="button" data-action="supprimer" title="Supprimer la tâche"
+                                class="p-2 rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </div>
+                    `;
+                    listeTachesEl.appendChild(li);
+                }
+            });
+        }
+
+        // ==========================================
+        // 5. NOTIFICATIONS TOAST
+        // ==========================================
+
+        /** Affiche une notification toast élégante en bas de l'écran */
+        function afficherToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            const styles = {
+                succes: 'bg-emerald-600/95 text-white border-emerald-400/30',
+                erreur: 'bg-rose-600/95 text-white border-rose-400/30',
+                info: 'bg-slate-800/95 dark:bg-slate-800/95 text-white border-slate-700'
+            };
+
+            toast.className = `animate-toast-in pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl border backdrop-blur-md shadow-xl text-sm font-medium ${styles[type] || styles.info}`;
+            toast.textContent = message;
+
+            conteneurToasts.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 250);
+            }, 2800);
+        }
+
+        // ==========================================
+        // 6. THÈME SOMBRE / CLAIR
+        // ==========================================
+
+        function initialiserTheme() {
+            const themeSauvegarde = localStorage.getItem(CLE_THEME);
+            if (themeSauvegarde === 'clair') {
+                document.documentElement.classList.remove('dark');
+            } else {
+                document.documentElement.classList.add('dark');
+            }
+        }
+
+        function basculerTheme() {
+            const estSombre = document.documentElement.classList.toggle('dark');
+            localStorage.setItem(CLE_THEME, estSombre ? 'sombre' : 'clair');
+        }
+
+        // ==========================================
+        // 7. ÉCOUTEURS D'ÉVÉNEMENTS
+        // ==========================================
+
+        // Ajout d'une tâche
+        formAjout.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (ajouterTache(inputNouvelleTache.value)) {
+                inputNouvelleTache.value = '';
+                inputNouvelleTache.focus();
+            }
+        });
+
+        // Délégation d'événements sur la liste des tâches
+        listeTachesEl.addEventListener('click', (e) => {
+            const bouton = e.target.closest('button[data-action]');
+            if (!bouton) return;
+
+            const li = bouton.closest('li[data-id]');
+            if (!li) return;
+
+            const id = Number(li.dataset.id);
+            const action = bouton.dataset.action;
+
+            if (action === 'basculer') {
+                basculerStatutTache(id);
+            } else if (action === 'editer') {
+                idEnEdition = id;
+                afficherInterface();
+            } else if (action === 'valider-edition') {
+                const inputEdit = document.getElementById(`input-edition-${id}`);
+                if (inputEdit) sauvegarderModification(id, inputEdit.value);
+            } else if (action === 'annuler-edition') {
+                idEnEdition = null;
+                afficherInterface();
+            } else if (action === 'supprimer') {
+                supprimerTache(id);
+            }
+        });
+
+        // Filtres (Toutes / À faire / Terminées)
+        boutonsFiltre.forEach(btn => {
+            btn.addEventListener('click', () => {
+                filtreActif = btn.dataset.filtre;
+                afficherInterface();
+            });
+        });
+
+        // Recherche instantanée
+        inputRecherche.addEventListener('input', (e) => {
+            recherche = e.target.value;
+            btnEffacerRecherche.classList.toggle('hidden', recherche.length === 0);
+            afficherInterface();
+        });
+
+        btnEffacerRecherche.addEventListener('click', () => {
+            recherche = '';
+            inputRecherche.value = '';
+            btnEffacerRecherche.classList.add('hidden');
+            afficherInterface();
+            inputRecherche.focus();
+        });
+
+        // Thème & Import/Export
+        btnTheme.addEventListener('click', basculerTheme);
+        btnExporter.addEventListener('click', exporterJson);
+        btnImporter.addEventListener('click', () => inputImportJson.click());
+        inputImportJson.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                importerJson(e.target.files[0]);
+                e.target.value = ''; // Permet de réimporter le même fichier si besoin
+            }
+        });
+
+        // Initialisation au chargement de la page
+        window.addEventListener('DOMContentLoaded', () => {
+            initialiserTheme();
+            taches = chargerTaches();
+            afficherInterface();
+        });
+    </script>
+</body>
+</html>
